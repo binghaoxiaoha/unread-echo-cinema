@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>他所不知道的事 · 未读回响</title>
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <header id="topbar-slot" class="cinema-topbar"></header>
+
+    <div class="cinema-body">
+      <!-- 左侧 64%：手绘交互电影画幅（支持银杏庭院改表、街口换侧护住、点心铺买回礼、擦雾窗、磁带机、掌中手机） -->
+      <section class="stage-pane">
+        <canvas id="cinema-stage-canvas"></canvas>
+        <div id="stage-hud-slot" class="stage-hud-overlay"></div>
+        <div id="phone-overlay-slot"></div>
+      </section>
+
+      <!-- 右侧 36%：极乐迪斯科式胶片叙事与内心声部流 -->
+      <aside class="reel-pane">
+        <div id="reel-scroll" class="reel-scroll"></div>
+        <div id="reel-footer" class="reel-footer"></div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="src/script-p01.js"></script>
+  <script src="src/script-p00-p22.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/stage-canvas.js"></script>
+  <script src="src/engine.js"></script>
+</body>
+</html>

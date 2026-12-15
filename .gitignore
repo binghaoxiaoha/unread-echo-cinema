@@ -1,0 +1,9 @@
+.DS_Store
+node_modules/
+dist/
+verification-shots/
+Library/
+Temp/
+Logs/
+obj/
+UserSettings/
