@@ -4,12 +4,21 @@
 (function () {
   const SCRIPT = window.CINEMA_SCRIPT;
   const P01 = window.SCRIPT_P01;
+  const ACT1 = window.SCRIPT_ACT1;
+  const ACT2A = window.SCRIPT_ACT2A;
+  const ACT2B = window.SCRIPT_ACT2B;
+  const ITEMS = window.ITEMS_ARCHIVE;
   const SAVE_KEY = 'unread_echo_cinema_v6';
 
   function createState() {
     return {
       currentChapter: 'p01', // 'p01' | 'p22'
       phase: 'p00_intro',
+      storyChapter: null,
+      storyStep: 0,
+      storyRoute: null,
+      archiveItem: null,
+      itemNotes: {},
       largeFont: false,
 
       reelHistory: [],
@@ -182,6 +191,11 @@
       stage.reviewChapter = state.currentChapter;
       stage.fearCrossedOut = state.fearCrossedOut;
       stage.setFarShoreCut(null);
+    } else if (state.phase.startsWith('story_')) {
+      const scenes = { p02: 'library_beam', p03: 'train_journey', p04: 'museum_postcard', p05: 'skytree_walk', p06: 'room_firework_draft', p07: 'fireworks_bay', p08: 'post_and_map', p09: 'mountain_rain', p10: 'midnight_return' };
+      stage.scene = scenes[state.storyChapter] || 'desk';
+      stage.travelerGaze = state.phoneVisible ? 'phone' : 'window';
+      stage.setFarShoreCut(null);
     } else if (state.phase === 'p01_avenue') {
       stage.scene = 'ginkgo_avenue';
       stage.p01FormFixed = state.p01FormFixed;
@@ -242,6 +256,21 @@
       return;
     }
 
+    if (state.phase.startsWith('story_')) {
+      const handlers = {
+        p02_note: () => { window.CinemaStage.p02NoteRead = true; runStoryBeats(ACT1.p02.noteInspectBeats, '手机的屏幕亮起，分享今天读到的段落'); },
+        p03_book: () => { window.CinemaStage.p03BookTouched = true; runStoryBeats(ACT1.p03.bookTouchBeats, '继续'); },
+        p04_postcard: () => { window.CinemaStage.p04PostcardWritten = true; runStoryBeats(ACT1.p04.postcardWriteBeats, '夜里'); },
+        p05_bench: () => { window.CinemaStage.p05BootRested = true; runStoryBeats(ACT2A.p05.bootRestBeats, '继续走向夜塔'); },
+        p07_earphone: () => { window.CinemaStage.p07EarphoneShared = true; runStoryBeats(ACT2A.p07.earphoneBeats, '仰头看第一束花火'); },
+        p07_viewfinder: () => { window.CinemaStage.p07PhotoTaken = true; runStoryBeats(ACT2A.p07.firstFireworkBeats, '停一会儿'); },
+        p08_boardgame: () => { window.CinemaStage.p08BoardgameGifted = true; runStoryBeats(ACT2B.p08.postOfficeBeats.concat(ACT2B.p08.planAndCableCarBeats), '缆车停运'); },
+        p09_trail_rail: () => runStoryBeats(ACT2B.p09.trailOpeningBeats.concat(ACT2B.p09.afterTenSpeedBeats), '拥抱')
+      };
+      if (spotId === 'phone_hand' || spotId === 'inn_phone') { state.phoneVisible = !state.phoneVisible; render(); return; }
+      if (handlers[spotId]) { handlers[spotId](); return; }
+    }
+
     if (spotId === 'corrupted_sheet') {
       enqueueBeats(SCRIPT.worldEvents.corrupted_sheet);
       return;
@@ -252,6 +281,8 @@
       enterP01Chapter();
       return;
     }
+
+    if (spotId === 'act2_enter' || spotId === 'act2_card') { startStoryChapter('p05'); return; }
 
     if (spotId === 'ticket_enter' || spotId === 'ticket') {
       if (state.phase === 'desk_epilogue') return;
@@ -348,6 +379,92 @@
         pushVoice('composure', msg);
       }
     }
+  }
+
+  const STORY = {
+    p02: { data: () => ACT1.p02, scene: '图书馆', beats: 'openingBeats', action: '翻看阅读批注本', choices: ['把“他喜欢我”暂存为猜测', '温和问他是不是也这样照顾朋友', '把陪诊直接当成心意'] },
+    p03: { data: () => ACT1.p03, scene: '短途列车', beats: 'openingBeats', action: '折角摘录这本书', choices: ['收起手机，先回复旧伴', '只围绕书页继续交流', '让两条消息都留在屏幕上'] },
+    p04: { data: () => ACT1.p04, scene: '博物馆', beats: 'openingBeats', action: '一起写下明信片', choices: ['先结束旧关系，再靠近远岸', '问清“明年春天”的意思', '把那句话留在心里'] },
+    p05: { data: () => ACT2A.p05, scene: '晴空塔与老街', beats: 'part1Beats', action: '接住他的文章反馈', choices: ACT2A.p05.articleReplyChoices.map(x => x.label) },
+    p06: { data: () => ACT2A.p06, scene: '花火邀请草稿', beats: 'openingBeats', action: '编辑并发送邀请', choices: ['坦白说想和他看花火', '朋友推荐＋请吃饭＋哈哈哈', '商量着分担晚饭', '把邀请写得像顺路经过', '先存草稿，找灯友聊聊'] },
+    p07: { data: () => ACT2A.p07, scene: '冬夜海湾', beats: 'prepBeats', action: '连接共享耳机，抬头看花火', choices: ['说出喜欢', '把话留到散场以后', '只说“看！花火！”'] },
+    p08: { data: () => ACT2B.p08, scene: '邮局与山路', beats: 'postOfficeBeats', action: '拿出中文桌游', choices: ACT2B.p08.boardgameChoices.map(x => x.label) },
+    p09: { data: () => ACT2B.p09, scene: '风雨山径', beats: 'trailOpeningBeats', action: '在雨里说出花火的含义', choices: ['十倍速说完，不要求即时答复', '停下来把想说的话慢慢说完', '先后退一步，承认自己太紧张'] },
+    p10: { data: () => ACT2B.p10, scene: '凌晨街口', beats: 'midnightOpeningBeats', action: '走到路灯下见他', choices: ACT2B.p10.routeCatalog.map(x => x.name) }
+  };
+
+  function startStoryChapter(id) {
+    state.storyChapter = id;
+    state.storyStep = 0;
+    state.storyRoute = null;
+    state.currentChapter = id;
+    state.phoneVisible = false;
+    const config = STORY[id];
+    state.phase = `story_${id}`;
+    syncStage();
+    let opening = config.data()[config.beats];
+    if (id === 'p05') opening = opening.concat([{ voice: 'perception', tier: 'A', text: `远岸主动发来消息：「${ACT2A.p05.proactiveArticleMsg.text}」` }]);
+    if (id === 'p06') opening = opening.concat([{ voice: 'ache', tier: 'B', text: `心里真正想说的是：「${ACT2A.p06.innerTruth}」` }]);
+    runStoryBeats(opening, config.action);
+  }
+
+  function runStoryBeats(beats, prompt) {
+    if (!beats || !beats.length) { state.storyStep += 1; render(); return; }
+    state.storyPrompt = prompt;
+    enqueueBeats(beats);
+    render();
+  }
+
+  function chooseStoryAction(index) {
+    const id = state.storyChapter;
+    const config = STORY[id];
+    const data = config.data();
+    if (state.storyStep > 0 && id === 'p05') { state.storyStep = 0; startStoryChapter('p06'); return; }
+    if (state.storyStep > 0 && id === 'p06') { state.storyStep = 0; startStoryChapter('p07'); return; }
+    if (state.storyStep > 0 && id === 'p07') { state.storyStep = 0; startStoryChapter('p08'); return; }
+    if (state.storyStep > 0 && id === 'p08') { state.storyStep = 0; startStoryChapter('p09'); return; }
+    if (state.storyStep > 0 && id === 'p09') { state.storyStep = 0; startStoryChapter('p10'); return; }
+    const choice = config.choices[index] || config.choices[0];
+    state.storyRoute = data.routeCatalog[Math.min(index, data.routeCatalog.length - 1)];
+    state.activeRoute = state.storyRoute && state.storyRoute.id;
+    state.storyStep += 1;
+    pushVoice('composure', `你的动作留下了痕迹：${choice}。这会改变你如何进入下一段记忆。`);
+    if (id === 'p05') {
+      const reply = data.articleReplyChoices[index] || data.articleReplyChoices[0];
+      pushVoice(reply.voice, `你发出：「${reply.selfText}」远岸回：「${reply.fsReply}」${reply.beat}`);
+    } else if (id === 'p06') {
+      const texts = [data.directText, data.canonText, data.equalText, data.overExcuseText, '你先把邀请存进草稿，第二天和灯友聊过后再发出。'];
+      pushVoice('perception', `你发送：「${texts[index] || data.equalText}」远岸回复：「${index === 1 ? data.farShoreReplyCanon : data.farShoreReplyDirect}」`);
+    } else if (id === 'p08') {
+      const pick = data.boardgameChoices[index] || data.boardgameChoices[0];
+      pushVoice('warmth', pick.note || pick.label);
+    }
+    if (id === 'p02') startStoryChapter('p03');
+    else if (id === 'p03') startStoryChapter('p04');
+    else if (id === 'p04') startStoryChapter('p05');
+    else if (id === 'p05') { runStoryBeats(data.skytreeInviteBeats.concat(data.skytreeWalkBeats), '继续到 P06 花火邀请'); }
+    else if (id === 'p06') { runStoryBeats([{ voice: 'perception', tier: 'A', text: data.farShoreReplyCanon }, ...data.openingBeats.slice(-1)], '继续到 P07 花火现场'); }
+    else if (id === 'p07') { runStoryBeats(data.secondPauseBeats.concat(data.thirdPauseBeats), '继续到 P08 告白预案'); }
+    else if (id === 'p08') { runStoryBeats(data.cableCarShockBeats, '继续到 P09 风雨山径'); }
+    else if (id === 'p09') { runStoryBeats(data.embraceSceneBeats, '继续到 P10 凌晨折返'); }
+    else if (id === 'p10') {
+      state.phase = 'p00_free'; state.storyChapter = null;
+      const final = data.routeCatalog[Math.min(index, data.routeCatalog.length - 1)];
+      state.activeRoute = final.id;
+      pushVoice('warmth', `档案暂存：「${final.name}」。这不是结局判分，而是你们此刻共同选择的关系起点。`);
+      syncStage(); render();
+    }
+  }
+
+  function openItemsArchive() {
+    state.archiveItem = state.archiveItem || ITEMS.catalog[0].id;
+    render();
+  }
+
+  function renderItemsArchive() {
+    if (!state.archiveItem) return '';
+    const item = ITEMS.catalog.find(x => x.id === state.archiveItem) || ITEMS.catalog[0];
+    return `<div class="cinema-modal-backdrop" data-action="close-archive"><section class="cinema-modal-panel" onclick="event.stopPropagation()"><header class="cm-header"><span class="cm-title">左物右史 · 物品档案</span><button class="ghost-btn" data-action="close-archive">合上</button></header><div class="cm-body item-split-layout"><nav class="item-left-list">${ITEMS.catalog.map(x => `<button class="item-tab-btn ${x.id === item.id ? 'active' : ''}" data-item-id="${x.id}">${x.name}</button>`).join('')}</nav><article class="item-right-history"><div class="milestone-summary-card"><b>现在状态</b><p>${item.defaultStatus}</p><b>归属</b><p>${item.owner}</p><b>相关章节</b><p>${item.chapters}</p></div><b>可以确认的经历</b>${item.confirmedFacts.map(x => `<p class="item-fact-block">${x}</p>`).join('')}<b>我的解释 · 个人批注</b><p>${item.defaultInterpretation}</p><textarea id="item-note" class="archive-note-input" rows="3" placeholder="写下你的解释；它不是对方心意的事实">${state.itemNotes[item.id] || ''}</textarea><button class="ghost-btn" data-action="save-item-note">保存这条批注</button></article></div></section></div>`;
   }
 
   // =========================================================================
@@ -1874,8 +1991,22 @@
         <button class="dialogue-line-btn" data-action="enter-ticket">
           ▸ 【跳至第四幕切片】把海岸支线旧车票拖进光圈 · 进入第四幕《P22 雨中误读》
         </button>
+        <button class="dialogue-line-btn branch-calm" data-action="enter-p02">▸ 继续第一幕 · 从 P02《被看见》开始</button>
+        <button class="dialogue-line-btn branch-turn" data-action="enter-p05">▸ 进入第二幕 · 从 P05《第一次主动消息与晴空塔》开始</button>
+        <button class="dialogue-line-btn" data-action="open-archive">▸ 打开「左物右史」物品档案</button>
         ${renderAllRouteStamps()}
       `;
+    }
+
+    if (state.phase.startsWith('story_')) {
+      const cfg = STORY[state.storyChapter];
+      const d = cfg.data();
+      if (state.storyPrompt && state.storyStep === 0 && cfg.choices) return cfg.choices.map((x, i) => `<button class="dialogue-line-btn ${i === 0 ? 'branch-calm' : i === cfg.choices.length - 1 ? 'branch-danger' : ''}" data-story-choice="${i}">${x}</button>`).join('');
+      if (state.storyChapter === 'p10' && state.storyPrompt === '走到路灯下见他') {
+        return `<button class="continue-film-btn" data-action="story-reveal">查看凌晨消息与折返相见 <span>▸</span></button>`;
+      }
+      if (state.storyPrompt) return `<button class="continue-film-btn" data-action="story-action"><span>${state.storyPrompt}</span><span>▸</span></button>`;
+      return `<button class="dialogue-line-btn branch-turn" data-action="story-action">继续这一刻</button>`;
     }
 
     // P01 阶段一：银杏庭院改表后迈入黄昏同行
@@ -2014,6 +2145,7 @@
       inn_lamp_ready: '第四幕 · 临港旅馆 · 熄灯前',
       desk_epilogue: '终幕回望 · 深夜回忆档案桌'
     };
+    if (state.phase.startsWith('story_')) labels[state.phase] = `${STORY[state.storyChapter].data().title} · ${STORY[state.storyChapter].scene}`;
 
     topBarEl.innerHTML = `
       <div class="film-title-group">
@@ -2044,6 +2176,9 @@
     `;
 
     phoneSlotEl.innerHTML = renderGlassPhone();
+    let archiveEl = document.getElementById('archive-modal-slot');
+    if (!archiveEl) { archiveEl = document.createElement('div'); archiveEl.id = 'archive-modal-slot'; document.body.appendChild(archiveEl); }
+    archiveEl.innerHTML = renderItemsArchive();
 
     reelScrollEl.innerHTML = state.reelHistory
       .map((item, idx) => {
@@ -2073,6 +2208,13 @@
 
         if (act === 'next-beat') stepNextBeat();
         else if (act === 'enter-p01') enterP01Chapter();
+        else if (act === 'enter-p02') startStoryChapter('p02');
+        else if (act === 'enter-p05') startStoryChapter('p05');
+        else if (act === 'open-archive') openItemsArchive();
+        else if (act === 'close-archive') { state.archiveItem = null; render(); }
+        else if (act === 'save-item-note') { const input = document.getElementById('item-note'); if (input) state.itemNotes[state.archiveItem] = input.value; pushVoice('composure', '这条关于物品的个人解释已留在当前档案页。'); render(); }
+        else if (act === 'story-action') chooseStoryAction(0);
+        else if (act === 'story-reveal') { runStoryBeats(ACT2B.p10.midnightIncoming.concat(ACT2B.p10.turnBackMeetBeats), '选择你们的关系起点'); }
         else if (act === 'fix-p01-form') handleStageInteract('p01_form');
         else if (act === 'p01-go-crossing') stepIntoTwilightCrossing();
         else if (act === 'buy-p01-pastry') handleStageInteract('pastry_shop');
@@ -2113,6 +2255,9 @@
         }
       };
     });
+
+    document.querySelectorAll('[data-story-choice]').forEach(btn => btn.onclick = () => chooseStoryAction(Number(btn.getAttribute('data-story-choice'))));
+    document.querySelectorAll('[data-item-id]').forEach(btn => btn.onclick = () => { state.archiveItem = btn.getAttribute('data-item-id'); render(); });
 
     // P01 手机事件绑定
     document.querySelectorAll('[data-p01-tab]').forEach((btn) => {
