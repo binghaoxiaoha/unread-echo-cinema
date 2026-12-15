@@ -332,6 +332,17 @@
         ];
       }
 
+      if (this.scene === 'clinic_corridor') {
+        return [{
+          id: 'clinic_door',
+          label: '东门内科诊所 · 走进候诊区',
+          x: w * 0.58,
+          y: h * 0.22,
+          w: w * 0.28,
+          h: h * 0.54
+        }];
+      }
+
       if (this.scene === 'train_journey') {
         return [
           {
@@ -783,6 +794,8 @@
         this._drawTwilightCrossingScene(ctx);
       } else if (this.scene === 'library_beam') {
         this._drawLibraryBeamScene(ctx);
+      } else if (this.scene === 'clinic_corridor') {
+        this._drawClinicCorridorScene(ctx);
       } else if (this.scene === 'train_journey') {
         this._drawTrainJourneyScene(ctx);
       } else if (this.scene === 'museum_postcard') {
@@ -2414,6 +2427,53 @@
         m.y += m.vy;
         if (m.y < 0) m.y = h;
       }
+    }
+
+    _drawClinicCorridorScene(ctx) {
+      const w = this.width;
+      const h = this.height;
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#33383A');
+      bg.addColorStop(0.58, '#262D30');
+      bg.addColorStop(1, '#151B1D');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // 冷白走廊与尽头的诊室门，保留图书馆场景里两人相隔半步的剪影语言。
+      ctx.fillStyle = 'rgba(225, 237, 232, 0.07)';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.16, h * 0.12);
+      ctx.lineTo(w * 0.84, h * 0.12);
+      ctx.lineTo(w * 0.66, h * 0.83);
+      ctx.lineTo(w * 0.34, h * 0.83);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#20282B';
+      ctx.fillRect(w * 0.61, h * 0.23, w * 0.23, h * 0.53);
+      ctx.strokeStyle = 'rgba(210, 220, 214, 0.26)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w * 0.61, h * 0.23, w * 0.23, h * 0.53);
+      ctx.fillStyle = 'rgba(224, 220, 195, 0.16)';
+      ctx.fillRect(w * 0.64, h * 0.26, w * 0.17, h * 0.08);
+      ctx.fillStyle = '#BEC5BE';
+      ctx.font = '12px sans-serif';
+      ctx.fillText('东门内科诊所', w * 0.65, h * 0.315);
+
+      ctx.fillStyle = '#151A1C';
+      ctx.fillRect(0, h * 0.88, w, h * 0.12);
+      this._drawFarShoreSilhouette(ctx, w * 0.43, h * 0.89, 0.94, {
+        phoneOn: false, typing: false, umbrella: false,
+        fillDark: '#111719', rimColor: 'rgba(197, 210, 201, 0.54)'
+      });
+      this._drawTravelerSilhouette(ctx, w * 0.57, h * 0.89, 0.96, {
+        lookDown: this.travelerGaze === 'phone', holdingPhone: this.travelerGaze === 'phone',
+        phoneBright: true, fillDark: '#111719', hairDark: '#19201F',
+        rimColor: 'rgba(197, 210, 201, 0.62)'
+      });
+
+      ctx.fillStyle = 'rgba(236, 229, 216, 0.54)';
+      ctx.font = '13px serif';
+      ctx.fillText('16:10  ·  诊所即将停诊', w * 0.08, h * 0.14);
     }
 
     // ================= P03《远方陪伴》：短途旅行列车暮色与《共同阅读的书》 =================

@@ -17,6 +17,9 @@
       storyChapter: null,
       storyStep: 0,
       storyRoute: null,
+      p02Flow: 'intro',
+      p02ShareIndex: 0,
+      p02Route: null,
       archiveItem: null,
       itemNotes: {},
       largeFont: false,
@@ -75,10 +78,12 @@
 
   let state = createState();
   let timers = [];
+  let storyAdvanceTimer = null;
 
   function clearAllTimers() {
     timers.forEach((t) => clearTimeout(t));
     timers = [];
+    if (storyAdvanceTimer) { clearTimeout(storyAdvanceTimer); storyAdvanceTimer = null; }
   }
 
   function loadSaved() {
@@ -141,12 +146,18 @@
   }
 
   function stepNextBeat() {
+    if (storyAdvanceTimer) { clearTimeout(storyAdvanceTimer); storyAdvanceTimer = null; }
     if (window.CinemaAudio) window.CinemaAudio.playStepSoft();
     if (state.beatQueue.length > 0) {
       const next = state.beatQueue.shift();
       state.reelHistory.push(next);
       render();
       scrollReel();
+      if (state.phase.startsWith('story_') && state.beatQueue.length > 0) {
+        const length = String(next.text || '').length;
+        const delay = Math.max(3200, Math.min(7200, 2600 + length * 42));
+        storyAdvanceTimer = setTimeout(() => { storyAdvanceTimer = null; stepNextBeat(); }, delay);
+      }
       if (state.beatQueue.length === 0 && state._afterQueue) {
         const cb = state._afterQueue;
         state._afterQueue = null;
@@ -192,7 +203,7 @@
       stage.fearCrossedOut = state.fearCrossedOut;
       stage.setFarShoreCut(null);
     } else if (state.phase.startsWith('story_')) {
-      const scenes = { p02: 'library_beam', p03: 'train_journey', p04: 'museum_postcard', p05: 'skytree_walk', p06: 'room_firework_draft', p07: 'fireworks_bay', p08: 'post_and_map', p09: 'mountain_rain', p10: 'midnight_return' };
+      const scenes = { p02: state.p02Flow.startsWith('clinic') ? 'clinic_corridor' : 'library_beam', p03: 'train_journey', p04: 'museum_postcard', p05: 'skytree_walk', p06: 'room_firework_draft', p07: 'fireworks_bay', p08: 'post_and_map', p09: 'mountain_rain', p10: 'midnight_return' };
       stage.scene = scenes[state.storyChapter] || 'desk';
       stage.travelerGaze = state.phoneVisible ? 'phone' : 'window';
       stage.setFarShoreCut(null);
@@ -267,6 +278,9 @@
         p08_boardgame: () => { window.CinemaStage.p08BoardgameGifted = true; runStoryBeats(ACT2B.p08.postOfficeBeats.concat(ACT2B.p08.planAndCableCarBeats), '缆车停运'); },
         p09_trail_rail: () => runStoryBeats(ACT2B.p09.trailOpeningBeats.concat(ACT2B.p09.afterTenSpeedBeats), '拥抱')
       };
+      if (spotId === 'p02_note') { p02OpenNotes(); return; }
+      if (spotId === 'clinic_door' && state.storyChapter === 'p02' && state.p02Flow === 'clinic_walk') { p02ArriveClinic(); return; }
+      if (spotId === 'phone_hand' && state.storyChapter === 'p02') { p02StartSharing(); return; }
       if (spotId === 'phone_hand' || spotId === 'inn_phone') { state.phoneVisible = !state.phoneVisible; render(); return; }
       if (handlers[spotId]) { handlers[spotId](); return; }
     }
@@ -399,6 +413,7 @@
     state.storyRoute = null;
     state.currentChapter = id;
     state.phoneVisible = false;
+    if (id === 'p02') { state.p02Flow = 'intro'; state.p02ShareIndex = 0; state.p02Route = null; }
     const config = STORY[id];
     state.phase = `story_${id}`;
     syncStage();
@@ -406,6 +421,106 @@
     if (id === 'p05') opening = opening.concat([{ voice: 'perception', tier: 'A', text: `远岸主动发来消息：「${ACT2A.p05.proactiveArticleMsg.text}」` }]);
     if (id === 'p06') opening = opening.concat([{ voice: 'ache', tier: 'B', text: `心里真正想说的是：「${ACT2A.p06.innerTruth}」` }]);
     runStoryBeats(opening, config.action);
+  }
+
+  function p02OpenNotes() {
+    state.p02Flow = 'after_note';
+    enqueueBeats(ACT1.p02.noteInspectBeats);
+  }
+
+  function p02StartSharing() {
+    state.p02Flow = 'sharing';
+    state.p02ShareIndex = 0;
+    pushVoice('perception', '你抬起手机。屏幕上没有准备好的台词，只有刚读到、确实想和他分享的那句话。');
+    render();
+  }
+
+  function p02SendShare() {
+    const item = ACT1.p02.shareMonologues[state.p02ShareIndex];
+    if (!item) return;
+    pushVoice('warmth', `旅人 · ${item.text}`);
+    pushVoice(item.afterVoice, `远岸 · ${item.reply}`);
+    pushVoice('perception', item.afterBeat);
+    state.p02ShareIndex += 1;
+    if (state.p02ShareIndex >= ACT1.p02.shareMonologues.length) {
+      state.p02Flow = 'clinic_offer';
+      pushVoice('perception', '远岸把笔记本合上，起身走近了两步：“东门诊所四点半停诊。你要是难受，我陪你过去填问诊单？”');
+      if (window.CinemaAudio) window.CinemaAudio.playMessageChime(true);
+    }
+    render();
+  }
+
+  function p02ChooseClinicRoute(index) {
+    const route = ACT1.p02.routeCatalog[index] || ACT1.p02.routeCatalog[0];
+    state.p02Route = route;
+    state.storyRoute = route;
+    state.activeRoute = route.id;
+    state.p02Flow = 'clinic_walk';
+    syncStage();
+    const actions = [
+      '你答应一起去。路上，你们仍聊着刚才那本书；那句邀请的原因没有被自动写成答案。',
+      '你问：“你平时也会这样陪朋友去诊所吗？”他想了一下：“身边的人不舒服，我一般都会帮把手。你先去看诊吧。”',
+      '你没有把心里的猜想说出口，只在心里把这次照顾记成偏爱。远岸把问诊单递来，没有替这份猜想作证。',
+      '你说谢谢，接过他写好的症状备忘，约好在诊所门口见；问诊时由你自己说明身体状况。'
+    ];
+    enqueueBeats([{ voice: 'composure', tier: 'D', text: actions[index] }, ...ACT1.p02.clinicDecisionBeats,
+      { voice: 'narrator', tier: 'D', text: '你们离开图书馆，沿银杏树影下的小路走向东门诊所。风从外套袖口钻进来，他把写有体温、症状和开始时间的纸递给你。诊所玻璃门里亮着冷白的灯。' }
+    ]);
+    render();
+  }
+
+  function p02FinishClinic(accompany) {
+    state.p02Flow = 'complete';
+    state.p02Accompanied = accompany;
+    pushVoice('narrator', accompany
+      ? '你请他陪你走到问诊台前。登记时，他站在半步外等你开口；医生问诊的内容留在诊室里，没有被这份陪伴代答。'
+      : '你接过那张症状备忘，向他道谢后独自走进诊室。他留在门外，没有追问你想保留的部分。');
+    pushVoice('warmth', accompany
+      ? '走出诊室时，他把温水递给你。你记得的是一起走过来的事实，至于它意味着什么，仍由你决定。'
+      : '看完诊，你在门口和他道别。照顾没有被兑换成承诺，你也没有因此欠下什么。');
+    render();
+  }
+
+  function p02ArriveClinic() {
+    state.p02Flow = 'clinic_arrival';
+    enqueueBeats([{ voice: 'narrator', tier: 'A', text: '诊所走廊有淡淡的消毒水气味。远岸把问诊纸递给你，在候诊区停下脚步，把接下来的决定留给你。' }]);
+    render();
+  }
+
+  function skipStoryBeats() {
+    if (!state.phase.startsWith('story_')) return;
+    if (storyAdvanceTimer) { clearTimeout(storyAdvanceTimer); storyAdvanceTimer = null; }
+    while (state.beatQueue.length) state.reelHistory.push(state.beatQueue.shift());
+    if (state._afterQueue) { const cb = state._afterQueue; state._afterQueue = null; cb(); }
+    render(); scrollReel();
+  }
+
+  function renderStoryControls() {
+    if (!state.phase.startsWith('story_')) return '';
+    if (state.beatQueue.length) return `<div class="stage-story-actions"><span class="story-action-hint">画面正在展开</span><button class="story-action-btn story-skip-btn" data-action="story-skip">快进到动作</button></div>`;
+    if (state.storyChapter === 'p02') {
+      const buttons = {
+        intro: [['翻看笔记本边的字句', 'p02-notes'], ['拿起手机，把读到的话发给远岸', 'p02-share-start']],
+        after_note: [['把今天读到的句子发给远岸', 'p02-share-start']],
+        sharing: [[state.p02ShareIndex === 0 ? '发送第一条分享' : '再分享一条刚读到的句子', 'p02-send-share']],
+        clinic_offer: ACT1.p02.routeCatalog.map((r, i) => [
+          ['好，一起去；我现在不太舒服。', '问他平时是否也会陪朋友看诊', '把这份照顾记成特别的信号', '接过症状备忘，自己进诊室'][i], `p02-route-${i}`
+        ]),
+        clinic_walk: [['到诊所门口了', 'p02-arrive']],
+        clinic_arrival: [['请他陪你走到问诊台前', 'p02-accompany'], ['谢谢他陪到门口，自己进去问诊', 'p02-alone']],
+        complete: [['夜车已经进站 · 继续 P03《远方陪伴》', 'p02-to-p03']]
+      }[state.p02Flow] || [];
+      return `<div class="stage-story-actions"><span class="story-action-hint">${state.p02Flow.startsWith('clinic') ? '东门诊所 · 16:10' : '老图书馆 · 14:10'}</span>${buttons.map(([label, id], i) => `<button class="story-action-btn ${i === 0 ? 'primary' : ''}" data-story-action="${id}">${label}</button>`).join('')}</div>`;
+    }
+    const cfg = STORY[state.storyChapter];
+    if (state.storyChapter === 'p10' && state.storyPrompt === '走到路灯下见他') {
+      return `<div class="stage-story-actions"><button class="story-action-btn primary" data-action="story-reveal">走到街口，看他写来的消息</button></div>`;
+    }
+    if (state.storyStep === 0 && cfg.choices) {
+      return `<div class="stage-story-actions"><span class="story-action-hint">动作会留下不同的回声</span>${cfg.choices.map((x, i) => `<button class="story-action-btn" data-story-choice="${i}">${x}</button>`).join('')}</div>`;
+    }
+    if (state.storyPrompt) return `<div class="stage-story-actions"><button class="story-action-btn primary" data-action="story-action">${state.storyPrompt}</button></div>`;
+    return '';
   }
 
   function runStoryBeats(beats, prompt) {
@@ -1975,6 +2090,7 @@
 
   function renderReelFooter() {
     if (state.beatQueue.length > 0) {
+      if (state.phase.startsWith('story_')) return `<div class="story-reel-hint">画面与对白正在自动展开 · 可在场景里选择动作</div>`;
       return `
         <button class="continue-film-btn" data-action="next-beat">
           <span>继续</span>
@@ -1999,14 +2115,7 @@
     }
 
     if (state.phase.startsWith('story_')) {
-      const cfg = STORY[state.storyChapter];
-      const d = cfg.data();
-      if (state.storyPrompt && state.storyStep === 0 && cfg.choices) return cfg.choices.map((x, i) => `<button class="dialogue-line-btn ${i === 0 ? 'branch-calm' : i === cfg.choices.length - 1 ? 'branch-danger' : ''}" data-story-choice="${i}">${x}</button>`).join('');
-      if (state.storyChapter === 'p10' && state.storyPrompt === '走到路灯下见他') {
-        return `<button class="continue-film-btn" data-action="story-reveal">查看凌晨消息与折返相见 <span>▸</span></button>`;
-      }
-      if (state.storyPrompt) return `<button class="continue-film-btn" data-action="story-action"><span>${state.storyPrompt}</span><span>▸</span></button>`;
-      return `<button class="dialogue-line-btn branch-turn" data-action="story-action">继续这一刻</button>`;
+      return `<div class="story-reel-hint">看着场景里的两个人；在画面内直接行动，叙事会跟着你的动作走。</div>`;
     }
 
     // P01 阶段一：银杏庭院改表后迈入黄昏同行
@@ -2173,6 +2282,7 @@
     stageHudEl.innerHTML = `
       <div class="scene-caption">${labels[state.phase] || ''}</div>
       <div class="diegetic-triggers">${pillHtml}</div>
+      ${renderStoryControls()}
     `;
 
     phoneSlotEl.innerHTML = renderGlassPhone();
@@ -2207,6 +2317,7 @@
         if (window.CinemaAudio) window.CinemaAudio.init();
 
         if (act === 'next-beat') stepNextBeat();
+        else if (act === 'story-skip') skipStoryBeats();
         else if (act === 'enter-p01') enterP01Chapter();
         else if (act === 'enter-p02') startStoryChapter('p02');
         else if (act === 'enter-p05') startStoryChapter('p05');
@@ -2257,6 +2368,17 @@
     });
 
     document.querySelectorAll('[data-story-choice]').forEach(btn => btn.onclick = () => chooseStoryAction(Number(btn.getAttribute('data-story-choice'))));
+    document.querySelectorAll('[data-story-action]').forEach(btn => btn.onclick = () => {
+      const action = btn.getAttribute('data-story-action');
+      if (action === 'p02-notes') p02OpenNotes();
+      else if (action === 'p02-share-start') p02StartSharing();
+      else if (action === 'p02-send-share') p02SendShare();
+      else if (action.startsWith('p02-route-')) p02ChooseClinicRoute(Number(action.split('-').pop()));
+      else if (action === 'p02-arrive') p02ArriveClinic();
+      else if (action === 'p02-accompany') p02FinishClinic(true);
+      else if (action === 'p02-alone') p02FinishClinic(false);
+      else if (action === 'p02-to-p03') startStoryChapter('p03');
+    });
     document.querySelectorAll('[data-item-id]').forEach(btn => btn.onclick = () => { state.archiveItem = btn.getAttribute('data-item-id'); render(); });
 
     // P01 手机事件绑定
